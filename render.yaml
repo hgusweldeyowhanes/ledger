@@ -3,11 +3,13 @@ services:
     name: ledger
     runtime: docker
     plan: free
-    healthCheckPath: /api/posts/
+    healthCheckPath: /api/health/
     envVars:
       - key: DJANGO_DEBUG
         value: "false"
       - key: SERVE_SPA
+        value: "true"
+      - key: SERVE_MEDIA
         value: "true"
       - key: DJANGO_SECRET_KEY
         generateValue: true
@@ -16,6 +18,12 @@ services:
       - key: SITE_URL
         sync: false
       - key: FRONTEND_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
         sync: false
       - key: DEFAULT_FROM_EMAIL
         sync: false

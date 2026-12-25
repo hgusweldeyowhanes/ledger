@@ -62,21 +62,30 @@ If `EMAIL_HOST` is empty, mail prints to the console (dev).
 
 ### Production (React hosted by Django)
 
+Set a unique `DJANGO_SECRET_KEY`. The process refuses to start with `DJANGO_DEBUG=false` and a placeholder secret. Copy `.env.example` to `.env` for local overrides; real environment variables win.
+
 ```bash
 cd frontend && npm ci && npm run build && cd ..
 pip install -r requirements.txt
 set SERVE_SPA=true
+set SERVE_MEDIA=true
 set DJANGO_DEBUG=false
+set DJANGO_SECRET_KEY=replace-with-a-long-random-value
+set DJANGO_ALLOWED_HOSTS=your-domain.example
 set FRONTEND_URL=https://your-domain.example
 set SITE_URL=https://your-domain.example
 python manage.py collectstatic --noinput
 python manage.py migrate
-gunicorn myproject.wsgi:application --bind 0.0.0.0:8000
+gunicorn -c gunicorn.conf.py myproject.wsgi:application
 ```
 
-Or Docker / Render: `Dockerfile` + `render.yaml` (set `DJANGO_ALLOWED_HOSTS`, `SITE_URL`, `FRONTEND_URL`, and SMTP vars in the dashboard).
+SQLite is the local default. For a hosted database, set `DATABASE_URL` to a Postgres URL. Uploaded covers live under `media/`. Keep `SERVE_MEDIA=true` on a single container, and attach persistent disk storage before you rely on those files across deploys.
 
-Demo login: **hgus** / **ledger12345** (also **reader** / **ledger12345**)
+Health checks: `GET /api/health/` and `GET /healthz/`.
+
+Docker / Render: `Dockerfile` + `render.yaml`. In the dashboard set `DJANGO_ALLOWED_HOSTS`, `SITE_URL`, `FRONTEND_URL`, `DATABASE_URL`, and SMTP vars. Render already terminates HTTPS; the app trusts `X-Forwarded-Proto` and redirects to HTTPS on Render.
+
+Local demo login after `seed_blog`: **hgus** / **ledger12345** (also **reader** / **ledger12345**). Change those passwords before a public deploy.
 
 Admin: `python manage.py createsuperuser` then http://127.0.0.1:8000/admin/
 
@@ -109,6 +118,7 @@ For real SMTP, set `EMAIL_BACKEND`, `EMAIL_HOST`, and `DEFAULT_FROM_EMAIL` in th
 
 | Method | Path | Notes |
 |---|---|---|
+| GET | `/api/health/` | database health |
 | POST | `/api/register/` | username, email, password, password2 |
 | POST | `/api/token/` | JWT obtain |
 | POST | `/api/token/refresh/` | JWT refresh |
@@ -140,5 +150,5 @@ curl http://127.0.0.1:8000/api/posts/
 ## Tests
 
 ```bash
-python manage.py test blog
+python manage.py test
 ```
