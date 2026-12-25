@@ -7,7 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, generics, mixins, permissions, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.response import Response
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.authtoken.models import Token
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -53,9 +53,14 @@ class CommentThrottle(UserRateThrottle):
     scope = "comment"
 
 
+class AuthRateThrottle(AnonRateThrottle):
+    scope = "auth"
+
+
 class RegisterView(generics.CreateAPIView):
     serializer_class = UserRegistrationSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [AuthRateThrottle]
 
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
@@ -466,7 +471,7 @@ class CategoryViewSet(viewsets.ModelViewSet):
     serializer_class = CategorySerializer
     permission_classes = [IsStaffOrReadOnly]
     lookup_field = "slug"
-    queryset = Category.objects.annotate(post_count=Count("posts", distinct=True))
+    queryset = Category.objects.annotate(post_count=Count("posts", distinct=True)).order_by("name")
 
 
 class TagViewSet(viewsets.ReadOnlyModelViewSet):
