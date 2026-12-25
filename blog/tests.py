@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase
@@ -472,4 +476,69 @@ class AuthorAnalyticsAPITests(APITestCase):
         self.assertContains(res, "Total read time")
         self.assertContains(res, "Engagement rate")
         self.assertContains(res, "Followers")
+
+
+class ProductionReadinessTests(APITestCase):
+    def test_health_reports_database(self):
+        res = self.client.get("/api/health/")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["ok"], True)
+        self.assertEqual(res.json()["service"], "ledger")
+        root = self.client.get("/healthz/")
+        self.assertEqual(root.status_code, 200)
+        self.assertEqual(root.json()["ok"], True)
+
+    def test_register_rejects_duplicate_email_and_weak_password(self):
+        make_user("taken", email="taken@example.com")
+        duplicate = self.client.post(
+            "/api/register/",
+            {
+                "username": "another",
+                "email": "Taken@example.com",
+                "password": "StrongPass123!",
+                "password2": "StrongPass123!",
+            },
+            format="json",
+        )
+        self.assertEqual(duplicate.status_code, 400)
+        weak = self.client.post(
+            "/api/register/",
+            {
+                "username": "fresh",
+                "email": "fresh@example.com",
+                "password": "password",
+                "password2": "password",
+            },
+            format="json",
+        )
+        self.assertEqual(weak.status_code, 400)
+
+    def test_register_accepts_a_strong_password(self):
+        res = self.client.post(
+            "/api/register/",
+            {
+                "username": "fresh",
+                "email": "fresh@example.com",
+                "password": "StrongPass123!",
+                "password2": "StrongPass123!",
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201)
+        self.assertTrue(res.data["access"])
+
+    def test_production_boot_rejects_the_default_secret(self):
+        env = os.environ.copy()
+        env["DJANGO_SETTINGS_MODULE"] = "myproject.settings"
+        env["DJANGO_DEBUG"] = "false"
+        env["DJANGO_SECRET_KEY"] = "change-me-in-production"
+        result = subprocess.run(
+            [sys.executable, "-c", "import django; django.setup()"],
+            cwd=os.path.dirname(os.path.dirname(__file__)),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", result.stderr + result.stdout)
 

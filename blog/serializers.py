@@ -1,5 +1,9 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+
+_COVER_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 
 from .models import (
     AuthorFollow,
@@ -24,7 +28,20 @@ class UserPublicSerializer(serializers.ModelSerializer):
         fields = ("id", "username", "first_name", "last_name")
 
 
+def validate_cover_upload(image):
+    if not image:
+        return image
+    max_bytes = getattr(settings, "MAX_COVER_BYTES", 5 * 1024 * 1024)
+    if image.size > max_bytes:
+        raise serializers.ValidationError("Cover image must be 5 MB or smaller.")
+    content_type = getattr(image, "content_type", "") or ""
+    if content_type and content_type not in _COVER_TYPES:
+        raise serializers.ValidationError("Use a JPEG, PNG, WebP, or GIF cover.")
+    return image
+
+
 class UserRegistrationSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(required=True)
     password = serializers.CharField(write_only=True, min_length=8, style={"input_type": "password"})
     password2 = serializers.CharField(write_only=True, style={"input_type": "password"})
 
@@ -32,9 +49,16 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         model = User
         fields = ("username", "email", "password", "password2", "first_name", "last_name")
 
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return email
+
     def validate(self, attrs):
         if attrs["password"] != attrs["password2"]:
             raise serializers.ValidationError({"password2": "Passwords must match."})
+        validate_password(attrs["password"])
         return attrs
 
     def create(self, validated_data):
@@ -144,6 +168,9 @@ class SeriesWriteSerializer(serializers.ModelSerializer):
         model = Series
         fields = ("title", "description", "cover_image")
 
+    def validate_cover_image(self, image):
+        return validate_cover_upload(image)
+
 
 class PostListSerializer(serializers.ModelSerializer):
     author = UserPublicSerializer(read_only=True)
@@ -243,6 +270,9 @@ class PostDetailSerializer(PostListSerializer):
     def get_comments(self, obj):
         roots = obj.comments.filter(parent__isnull=True, is_deleted=False, is_approved=True)
         return CommentSerializer(roots, many=True, context=self.context).data
+
+    def validate_cover_image(self, image):
+        return validate_cover_upload(image)
 
     def _apply_tags(self, post, tag_names):
         if tag_names is None:

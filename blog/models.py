@@ -1,4 +1,6 @@
 import secrets
+from pathlib import Path
+from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
@@ -8,13 +10,22 @@ from django.utils.text import slugify
 
 from .managers import PostManager
 
+_COVER_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+
+
+def _cover_name(folder, slug, filename):
+    ext = Path(filename or "").suffix.lower()
+    if ext not in _COVER_EXTENSIONS:
+        ext = ".jpg"
+    return f"{folder}/{slug or 'draft'}/{uuid4().hex}{ext}"
+
 
 def cover_upload_to(instance, filename):
-    return f"blog/covers/{instance.slug or 'draft'}/{filename}"
+    return _cover_name("blog/covers", instance.slug, filename)
 
 
 def series_cover_upload_to(instance, filename):
-    return f"blog/series/{instance.slug or 'draft'}/{filename}"
+    return _cover_name("blog/series", instance.slug, filename)
 
 
 def _token():
